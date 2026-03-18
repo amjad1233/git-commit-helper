@@ -9,6 +9,7 @@
 //! but Rust converts hyphens to underscores for the crate name.
 //! In code, import as: `use git_commit_helper::...`
 
+pub mod ai;
 pub mod config;
 pub mod errors;
 pub mod git;
