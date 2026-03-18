@@ -8,3 +8,6 @@
 //! The package is named `git-commit-helper` (with hyphens) in Cargo.toml,
 //! but Rust converts hyphens to underscores for the crate name.
 //! In code, import as: `use git_commit_helper::...`
+
+pub mod config;
+pub mod errors;
