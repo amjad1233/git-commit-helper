@@ -1,0 +1,9 @@
+# Clippy linter configuration
+# Most lint levels are set in Cargo.toml [lints.clippy]
+# This file is for clippy-specific thresholds.
+
+# Functions with more than 7 args are a code smell
+too-many-arguments-threshold = 7
+
+# Types with more than 250 bytes should be boxed
+too-large-for-stack = 250
