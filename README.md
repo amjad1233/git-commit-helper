@@ -11,7 +11,7 @@ Built in Rust. Zero runtime dependencies. Single binary. 3.9MB.
   |  $ git add .                             |
   |  $ git commit                            |
   |                                          |
-  |  Asking Gemini to write your commit...   |
+  |  Asking Claude to write your commit...   |
   |                                          |
   |  feat(auth): add OAuth2 login flow       |
   |                                          |
@@ -30,17 +30,20 @@ There are many AI commit tools out there (OpenCommit, aicommits, gptcommit, etc.
 | **Repo-Aware Style** | Force a single style | Learns from your commit history |
 | **Smart Diff Handling** | Send raw diff, hope it fits | Truncation with file stats and context |
 | **Runtime Dependencies** | Node.js, Python, etc. | Single binary, nothing else needed |
+| **Project Control** | Global or nothing | Opt-in per project -- you choose where AI runs |
 
 ## Features
 
+- **Opt-in per project** -- AI only runs where you explicitly enable it. No surprise API bills.
 - **Git hook integration** -- `prepare-commit-msg` hook auto-generates messages on `git commit`
 - **Git alias** -- `git ai-commit` for when you want to be explicit about it
-- **Interactive TUI** -- set up API keys, choose models, configure preferences (and yes, you can press `q` to quit)
+- **Interactive TUI** -- set up API keys, choose models, configure preferences (press `q` to quit, we promise)
 - **4 AI providers** -- OpenAI, Anthropic (Claude), Google Gemini, Ollama (local/private)
 - **Conventional Commits** -- default format, following the [spec](https://www.conventionalcommits.org/)
 - **Repo-aware mode** -- analyzes recent commits and copies your team's vibe
 - **Smart truncation** -- large diffs are intelligently trimmed with file stats preserved
 - **User-friendly errors** -- every error tells you what to do, not just what went wrong
+- **Clean uninstall** -- `nuke` command removes everything, safely
 
 ## Quick Start
 
@@ -49,10 +52,6 @@ There are many AI commit tools out there (OpenCommit, aicommits, gptcommit, etc.
 ```bash
 # Build from source (requires Rust -- https://rustup.rs)
 cargo install --path .
-
-# Or build in release mode for a smaller binary
-cargo build --release
-cp target/release/git-commit-helper ~/.local/bin/
 ```
 
 ### 2. Get an API Key
@@ -114,7 +113,7 @@ You need an API key from at least one provider. Pick your favorite:
 ### 3. Configure
 
 ```bash
-# Opens the interactive TUI
+# Opens the interactive TUI (works from anywhere)
 git-commit-helper config
 ```
 
@@ -124,42 +123,87 @@ The TUI walks you through selecting a provider, entering your key, picking a mod
 - `Tab` / `Shift+Tab` -- switch between screens
 - Arrow keys -- navigate options
 - `Enter` -- select/confirm
-- **`q` or `Esc` -- save and exit** (you won't get stuck, we promise)
+- **`q` or `Esc` -- save and exit**
 
-### 4. Install in Your Repo
+### 4. Install Global Hook
 
 ```bash
-cd your-project
 git-commit-helper install
 ```
 
-This sets up:
-- A `prepare-commit-msg` hook (auto-generates messages when you run `git commit`)
-- A `git ai-commit` alias (explicit command for AI commits)
+This sets up a global git hook and alias. The hook is installed once and works across all repos -- but it **only generates messages in projects you've explicitly enabled**.
 
-### 5. Use It
+### 5. Enable Your Projects
 
 ```bash
-# Option A: Just commit normally -- the hook does the work
+# Enable AI commits for a specific project
+cd ~/my-awesome-project
+git-commit-helper init
+
+# Enable another one
+cd ~/work/frontend
+git-commit-helper init
+
+# See all enabled projects
+git-commit-helper status
+```
+
+**AI commits only run in projects you've initialized.** Everything else is unaffected -- normal `git commit` works as usual.
+
+### 6. Use It
+
+```bash
+# Just commit normally -- the hook does the work
 git add .
 git commit       # AI writes the message, your editor opens to review
 
-# Option B: Use the alias
+# Or use the alias
 git ai-commit
 
-# Option C: Generate a message without committing
+# Or generate a message without committing
 git-commit-helper generate
+```
+
+### 7. Disable a Project
+
+```bash
+cd ~/my-project
+git-commit-helper exclude    # removes from the active list
+```
+
+## Project Management
+
+The core idea: **you opt in per project**. No code gets sent to AI unless you say so.
+
+| Command | What it does |
+|---------|-------------|
+| `git-commit-helper init` | Enable AI commits for the current project |
+| `git-commit-helper exclude` | Disable AI commits for the current project |
+| `git-commit-helper status` | Show all enabled projects and current config |
+
+Projects are stored in `~/.git-commit-helper/config.toml`:
+
+```toml
+[general]
+provider = "anthropic"
+commit_style = "conventional"
+auto_commit = false
+projects = [
+    "~/sites/personal/my-app",
+    "~/work/frontend",
+]
 ```
 
 ## Configuration
 
-The config file lives at `~/.git-commit-helper/config.toml`:
+The full config file at `~/.git-commit-helper/config.toml`:
 
 ```toml
 [general]
 provider = "openai"           # "openai", "anthropic", "gemini", "ollama"
 commit_style = "conventional" # "conventional" or "repo-aware"
 auto_commit = false           # true = skip editor, commit directly (brave)
+projects = []                 # managed by init/exclude commands
 
 [openai]
 api_key = "sk-..."
@@ -197,10 +241,23 @@ git-commit-helper <COMMAND>
 Commands:
   generate    Generate a commit message from staged changes
   config      Open the TUI to configure providers and preferences
-  install     Install the git hook and alias in the current repository
-  uninstall   Remove the git hook and alias from the current repository
+  init        Enable AI commits for the current project
+  exclude     Disable AI commits for the current project
+  status      Show which projects have AI commits enabled
+  install     Install the global git hook and alias
+  uninstall   Remove the global git hook and alias
+  nuke        Full uninstall: hooks, alias, config, binary -- everything
   help        Print help
   --version   Print version
+```
+
+### `init` / `exclude` / `status`
+
+```bash
+cd ~/my-project
+git-commit-helper init       # enable
+git-commit-helper exclude    # disable
+git-commit-helper status     # show all enabled projects
 ```
 
 ### `generate`
@@ -213,20 +270,18 @@ git-commit-helper generate
 git-commit-helper generate --commit-msg-file .git/COMMIT_EDITMSG
 ```
 
-### `install` / `uninstall`
+### `install` / `uninstall` / `nuke`
 
 ```bash
-# Install hook + alias in the current repo
-git-commit-helper install
-
-# Remove them
-git-commit-helper uninstall
+git-commit-helper install    # global hook + alias (one time)
+git-commit-helper uninstall  # remove hook + alias
+git-commit-helper nuke       # remove EVERYTHING (hook, alias, config, binary)
 ```
 
-The hook is safe -- it skips AI generation when you:
-- Use `git commit -m "your message"` (you clearly have opinions)
-- Are doing a merge commit
-- Are doing a squash commit
+The hook is safe -- it skips AI generation when:
+- The project hasn't been initialized with `init`
+- You use `git commit -m "your message"` (you clearly have opinions)
+- You're doing a merge or squash commit
 
 ## How It Works
 
@@ -239,12 +294,15 @@ The hook is safe -- it skips AI generation when you:
        v
   git-commit-helper generate
        |
-       +-- 1. Load config (~/.git-commit-helper/config.toml)
-       +-- 2. Run git diff --staged + git diff --staged --stat
-       +-- 3. Smart truncation if diff > 12,000 chars
-       +-- 4. Build prompt (style rules + diff + file stats + recent history)
-       +-- 5. Send to AI provider
-       +-- 6. Write generated message to commit file
+       +-- 1. Is this project enabled? (check config projects list)
+       |      no  --> silently exit, normal git commit
+       |      yes --> continue
+       +-- 2. Load config (~/.git-commit-helper/config.toml)
+       +-- 3. Run git diff --staged + git diff --staged --stat
+       +-- 4. Smart truncation if diff > 12,000 chars
+       +-- 5. Build prompt (style rules + diff + file stats + recent history)
+       +-- 6. Send to AI provider
+       +-- 7. Write generated message to commit file
        |
        v
   Editor opens with AI-generated message pre-filled
@@ -256,11 +314,40 @@ The hook is safe -- it skips AI generation when you:
   Commit created. You look like a 10x developer.
 ```
 
+## Full Test Cycle
+
+Want to test the whole flow from scratch? Here you go:
+
+```bash
+# 1. Nuke everything (if previously installed)
+git-commit-helper nuke
+
+# 2. Install from source
+cargo install --path .
+
+# 3. Configure (pick provider, enter API key, press q)
+git-commit-helper config
+
+# 4. Install global hook
+git-commit-helper install
+
+# 5. Enable a project
+cd ~/your-project
+git-commit-helper init
+
+# 6. Test it
+git add .
+git commit    # AI generates the message
+
+# 7. Clean up when done
+git-commit-helper nuke
+```
+
 ## Architecture
 
 ```
 src/
-├── main.rs           # Entry point, CLI dispatch
+├── main.rs           # Entry point, CLI dispatch, project management
 ├── cli.rs            # Clap command definitions
 ├── errors.rs         # User-friendly error types
 ├── lib.rs            # Library root (for tests)
@@ -269,7 +356,7 @@ src/
 │   └── storage.rs    # Load/save config file
 ├── git/
 │   ├── diff.rs       # Diff extraction + smart truncation
-│   ├── hooks.rs      # Hook install/uninstall
+│   ├── hooks.rs      # Hook install/uninstall (global via core.hooksPath)
 │   └── history.rs    # Recent commit history
 ├── ai/
 │   ├── mod.rs        # Provider trait + factory
@@ -339,6 +426,14 @@ fn do_something() -> anyhow::Result<()> {
 5. Register in `create_provider()` in `src/ai/mod.rs`
 
 That's it. The trait is two methods. You can do this.
+
+## Security Model
+
+- **Opt-in only** -- code is never sent to AI unless you run `init` in that project
+- **API keys stored locally** -- in `~/.git-commit-helper/config.toml`, not in any repo
+- **Ollama option** -- run models locally for sensitive repos, zero data leaves your machine
+- **Safe uninstall** -- `nuke` only removes what it installed, never touches system paths
+- **Hook safety** -- only removes hooks/aliases that contain the "git-commit-helper" marker
 
 ## Contributing
 
