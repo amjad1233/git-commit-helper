@@ -102,10 +102,11 @@ pub fn create_provider(config: &AppConfig) -> Result<Box<dyn AiProvider>> {
             )))
         }
         "ollama" => {
-            let provider_config = config
-                .ollama
-                .as_ref()
-                .ok_or_else(|| crate::errors::AppError::MissingApiKey("ollama".to_string()))?;
+            let provider_config = config.ollama.as_ref().ok_or_else(|| {
+                anyhow::anyhow!(
+                    "Ollama not configured. Run `git-commit-helper config` to set the host URL."
+                )
+            })?;
             Ok(Box::new(ollama::OllamaProvider::new(
                 provider_config.host.clone(),
                 provider_config.model.clone(),

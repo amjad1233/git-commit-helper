@@ -7,6 +7,7 @@
 //! The alias `git ai-commit` is also set globally.
 
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::Command;
@@ -103,10 +104,13 @@ pub fn install_hook() -> Result<()> {
     fs::write(&hook_path, HOOK_SCRIPT)
         .with_context(|| format!("Failed to write hook: {}", hook_path.display()))?;
 
-    // Make it executable (rwxr-xr-x)
-    let permissions = fs::Permissions::from_mode(0o755);
-    fs::set_permissions(&hook_path, permissions)
-        .with_context(|| format!("Failed to set hook permissions: {}", hook_path.display()))?;
+    // Make it executable (rwxr-xr-x) — Unix only
+    #[cfg(unix)]
+    {
+        let permissions = fs::Permissions::from_mode(0o755);
+        fs::set_permissions(&hook_path, permissions)
+            .with_context(|| format!("Failed to set hook permissions: {}", hook_path.display()))?;
+    }
 
     // Point git's global hooksPath to our directory
     let output = Command::new("git")

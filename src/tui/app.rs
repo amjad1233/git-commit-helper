@@ -225,8 +225,9 @@ fn run_loop(terminal: &mut DefaultTerminal, state: &mut TuiState) -> Result<()> 
             if key.code == KeyCode::Esc {
                 state.save();
                 state.should_quit = true;
+            } else {
+                handle_input(state, key);
             }
-            handle_input(state, key);
         }
 
         if state.should_quit {

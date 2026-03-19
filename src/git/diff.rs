@@ -103,16 +103,18 @@ fn get_staged_stat() -> Result<String> {
 /// - `diff` — The full diff text
 /// - `max_chars` — Maximum character count to allow
 pub fn truncate_diff(diff: &str, max_chars: usize) -> String {
-    if diff.len() <= max_chars {
+    let char_count = diff.chars().count();
+    if char_count <= max_chars {
         return diff.to_string();
     }
 
-    // Keep the first `max_chars` characters, which includes the most
-    // important file headers and initial changes.
-    let truncated = &diff[..max_chars];
+    // Use char_indices to find a safe byte boundary for truncation.
+    // This avoids panicking on multi-byte UTF-8 characters (e.g., non-ASCII filenames).
+    let byte_end = diff
+        .char_indices()
+        .nth(max_chars)
+        .map_or(diff.len(), |(idx, _)| idx);
+    let truncated = &diff[..byte_end];
 
-    format!(
-        "{truncated}\n\n[truncated — diff was {} chars, showing first {max_chars}]",
-        diff.len()
-    )
+    format!("{truncated}\n\n[truncated — diff was {char_count} chars, showing first {max_chars}]",)
 }

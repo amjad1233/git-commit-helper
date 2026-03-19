@@ -110,12 +110,14 @@ fn is_project_enabled(config: &git_commit_helper::config::model::AppConfig) -> b
     let Ok(cwd) = std::env::current_dir() else {
         return false;
     };
-    let cwd_str = cwd.to_string_lossy();
     let home = dirs::home_dir().unwrap_or_default();
 
     for project in &config.general.projects {
         let expanded = expand_home(project, &home);
-        if cwd_str.starts_with(&expanded) {
+        let project_path = Path::new(&expanded);
+        // Path::starts_with checks path *components*, so ~/my-app
+        // won't accidentally match ~/my-application
+        if cwd.starts_with(project_path) {
             return true;
         }
     }

@@ -327,11 +327,13 @@ fn draw_footer(frame: &mut Frame, area: Rect, state: &TuiState) {
 ///
 /// Ollama host URLs are shown in full since they're not secrets.
 fn mask_api_key(key: &str, provider: &str) -> String {
-    if provider == "ollama" || key.len() < 12 {
+    let char_count = key.chars().count();
+    if provider == "ollama" || char_count < 12 {
         return key.to_string();
     }
-    let start = &key[..4];
-    let end = &key[key.len() - 4..];
-    let masked = "*".repeat(key.len() - 8);
+    // Use char-based iteration to avoid panicking on multi-byte UTF-8
+    let start: String = key.chars().take(4).collect();
+    let end: String = key.chars().skip(char_count - 4).collect();
+    let masked = "*".repeat(char_count - 8);
     format!("{start}{masked}{end}")
 }
