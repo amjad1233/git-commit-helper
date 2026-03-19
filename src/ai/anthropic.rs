@@ -76,12 +76,13 @@ impl AiProvider for AnthropicProvider {
         let body: serde_json::Value = response.json().await?;
 
         // Navigate the response: content[0].text
-        let content = body["content"][0]["text"]
-            .as_str()
-            .ok_or_else(|| AppError::ProviderError {
-                provider: "anthropic".to_string(),
-                message: "Unexpected response format — missing content[0].text".to_string(),
-            })?;
+        let content =
+            body["content"][0]["text"]
+                .as_str()
+                .ok_or_else(|| AppError::ProviderError {
+                    provider: "anthropic".to_string(),
+                    message: "Unexpected response format — missing content[0].text".to_string(),
+                })?;
 
         Ok(content.trim().to_string())
     }

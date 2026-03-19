@@ -3,7 +3,7 @@
 //! These tests verify that diffs are truncated correctly and that
 //! the truncation notice is informative.
 
-use git_commit_helper::git::diff::{truncate_diff, DiffContext};
+use git_commit_helper::git::diff::{DiffContext, truncate_diff};
 
 /// Small diffs should pass through unchanged — no truncation needed.
 #[test]

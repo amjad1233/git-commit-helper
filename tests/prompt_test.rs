@@ -60,8 +60,17 @@ fn test_prompt_always_includes_context() {
 
     for style in &["conventional", "repo-aware"] {
         let prompt = build_prompt(&ctx, style);
-        assert!(prompt.contains("+important change"), "Missing diff for style {style}");
-        assert!(prompt.contains("3 files changed"), "Missing stat for style {style}");
-        assert!(prompt.contains("ONLY the commit message"), "Missing output instruction for style {style}");
+        assert!(
+            prompt.contains("+important change"),
+            "Missing diff for style {style}"
+        );
+        assert!(
+            prompt.contains("3 files changed"),
+            "Missing stat for style {style}"
+        );
+        assert!(
+            prompt.contains("ONLY the commit message"),
+            "Missing output instruction for style {style}"
+        );
     }
 }

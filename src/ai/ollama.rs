@@ -84,10 +84,12 @@ impl AiProvider for OllamaProvider {
 
         let body: serde_json::Value = response.json().await?;
 
-        let content = body["response"].as_str().ok_or_else(|| AppError::ProviderError {
-            provider: "ollama".to_string(),
-            message: "Unexpected response format — missing 'response' field".to_string(),
-        })?;
+        let content = body["response"]
+            .as_str()
+            .ok_or_else(|| AppError::ProviderError {
+                provider: "ollama".to_string(),
+                message: "Unexpected response format — missing 'response' field".to_string(),
+            })?;
 
         Ok(content.trim().to_string())
     }

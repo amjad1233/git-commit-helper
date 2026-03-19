@@ -92,7 +92,10 @@ pub fn install_hook() -> Result<()> {
     fs::set_permissions(&hook_path, permissions)
         .with_context(|| format!("Failed to set hook permissions: {}", hook_path.display()))?;
 
-    println!("Installed prepare-commit-msg hook at {}", hook_path.display());
+    println!(
+        "Installed prepare-commit-msg hook at {}",
+        hook_path.display()
+    );
     Ok(())
 }
 
@@ -116,9 +119,7 @@ pub fn uninstall_hook() -> Result<()> {
         .with_context(|| format!("Failed to read hook: {}", hook_path.display()))?;
 
     if !contents.contains("git-commit-helper") {
-        println!(
-            "The existing prepare-commit-msg hook wasn't installed by us. Leaving it alone."
-        );
+        println!("The existing prepare-commit-msg hook wasn't installed by us. Leaving it alone.");
         return Ok(());
     }
 

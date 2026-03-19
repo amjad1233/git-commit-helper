@@ -19,7 +19,7 @@ use super::app::{Screen, TuiState};
 pub fn draw(frame: &mut Frame, state: &TuiState) {
     let chunks = Layout::vertical([
         Constraint::Length(3), // Tab bar
-        Constraint::Min(5),   // Content
+        Constraint::Min(5),    // Content
         Constraint::Length(3), // Status bar
     ])
     .split(frame.area());
@@ -40,10 +40,18 @@ fn draw_tabs(frame: &mut Frame, area: Rect, state: &TuiState) {
     };
 
     let tabs = Tabs::new(titles)
-        .block(Block::default().borders(Borders::ALL).title(" Configuration "))
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(" Configuration "),
+        )
         .select(selected)
         .style(Style::default().fg(Color::White))
-        .highlight_style(Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD));
+        .highlight_style(
+            Style::default()
+                .fg(Color::Cyan)
+                .add_modifier(Modifier::BOLD),
+        );
 
     frame.render_widget(tabs, area);
 }
@@ -71,7 +79,9 @@ fn draw_provider_screen(frame: &mut Frame, area: Rect, state: &TuiState) {
                 "  "
             };
             let style = if i == state.selected_provider_idx {
-                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD)
             } else {
                 Style::default()
             };
@@ -106,9 +116,10 @@ fn draw_api_key_screen(frame: &mut Frame, area: Rect, state: &TuiState) {
     };
 
     let content = vec![
-        Line::from(vec![
-            Span::styled(format!("{label}: "), Style::default().fg(Color::Yellow)),
-        ]),
+        Line::from(vec![Span::styled(
+            format!("{label}: "),
+            Style::default().fg(Color::Yellow),
+        )]),
         Line::from(""),
         Line::from(vec![
             Span::styled("▸ ", Style::default().fg(Color::Cyan)),
@@ -116,16 +127,15 @@ fn draw_api_key_screen(frame: &mut Frame, area: Rect, state: &TuiState) {
             Span::styled("█", Style::default().fg(Color::Cyan)), // cursor
         ]),
         Line::from(""),
-        Line::from(vec![
-            Span::styled(format!("  Hint: {hint}"), Style::default().fg(Color::DarkGray)),
-        ]),
+        Line::from(vec![Span::styled(
+            format!("  Hint: {hint}"),
+            Style::default().fg(Color::DarkGray),
+        )]),
     ];
 
-    let paragraph = Paragraph::new(content).block(
-        Block::default()
-            .borders(Borders::ALL)
-            .title(format!(" {provider} — Enter {label} (type to enter, Backspace to delete) ")),
-    );
+    let paragraph = Paragraph::new(content).block(Block::default().borders(Borders::ALL).title(
+        format!(" {provider} — Enter {label} (type to enter, Backspace to delete) "),
+    ));
 
     frame.render_widget(paragraph, area);
 }
@@ -143,7 +153,9 @@ fn draw_model_screen(frame: &mut Frame, area: Rect, state: &TuiState) {
                 "  "
             };
             let style = if i == state.selected_model_idx {
-                Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+                Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD)
             } else {
                 Style::default()
             };
@@ -165,7 +177,9 @@ fn draw_model_screen(frame: &mut Frame, area: Rect, state: &TuiState) {
 fn draw_preferences_screen(frame: &mut Frame, area: Rect, state: &TuiState) {
     let style_indicator = |active: bool| {
         if active {
-            Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)
+            Style::default()
+                .fg(Color::Cyan)
+                .add_modifier(Modifier::BOLD)
         } else {
             Style::default().fg(Color::DarkGray)
         }
@@ -174,9 +188,10 @@ fn draw_preferences_screen(frame: &mut Frame, area: Rect, state: &TuiState) {
     let is_conventional = state.config.general.commit_style == "conventional";
 
     let content = vec![
-        Line::from(vec![
-            Span::styled("Commit Style:", Style::default().fg(Color::Yellow)),
-        ]),
+        Line::from(vec![Span::styled(
+            "Commit Style:",
+            Style::default().fg(Color::Yellow),
+        )]),
         Line::from(vec![
             Span::styled(
                 if is_conventional { "  ▸ " } else { "    " },

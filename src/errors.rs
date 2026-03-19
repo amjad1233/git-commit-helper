@@ -47,9 +47,7 @@ pub enum AppError {
     ConfigNotFound,
 
     /// The selected provider doesn't have an API key in the config.
-    #[error(
-        "API key not configured for provider '{0}'. Run `git-commit-helper config` to set up."
-    )]
+    #[error("API key not configured for provider '{0}'. Run `git-commit-helper config` to set up.")]
     MissingApiKey(String),
 
     /// The AI provider returned an error (rate limit, invalid key, etc.).

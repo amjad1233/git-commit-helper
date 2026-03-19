@@ -5,15 +5,13 @@
 
 use anyhow::Result;
 use crossterm::event::{self, Event, KeyCode, KeyEventKind};
+use crossterm::execute;
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
-use crossterm::execute;
 use ratatui::DefaultTerminal;
 
-use crate::config::model::{
-    AnthropicConfig, AppConfig, GeminiConfig, OllamaConfig, OpenAiConfig,
-};
+use crate::config::model::{AnthropicConfig, AppConfig, GeminiConfig, OllamaConfig, OpenAiConfig};
 use crate::config::storage::{load_config, save_config};
 
 use super::input::handle_input;
@@ -94,7 +92,9 @@ impl TuiState {
 
         // Save the API key for the current provider
         let provider = self.providers[self.selected_provider_idx];
-        let model = self.models.get(self.selected_model_idx)
+        let model = self
+            .models
+            .get(self.selected_model_idx)
             .copied()
             .unwrap_or("gpt-4o")
             .to_string();
@@ -162,10 +162,22 @@ fn models_for_provider(provider: &str) -> Vec<&'static str> {
 /// Gets the existing API key (or host for Ollama) from config.
 fn get_api_key(config: &AppConfig, provider: &str) -> String {
     match provider {
-        "openai" => config.openai.as_ref().map_or(String::new(), |c| c.api_key.clone()),
-        "anthropic" => config.anthropic.as_ref().map_or(String::new(), |c| c.api_key.clone()),
-        "gemini" => config.gemini.as_ref().map_or(String::new(), |c| c.api_key.clone()),
-        "ollama" => config.ollama.as_ref().map_or(String::new(), |c| c.host.clone()),
+        "openai" => config
+            .openai
+            .as_ref()
+            .map_or(String::new(), |c| c.api_key.clone()),
+        "anthropic" => config
+            .anthropic
+            .as_ref()
+            .map_or(String::new(), |c| c.api_key.clone()),
+        "gemini" => config
+            .gemini
+            .as_ref()
+            .map_or(String::new(), |c| c.api_key.clone()),
+        "ollama" => config
+            .ollama
+            .as_ref()
+            .map_or(String::new(), |c| c.host.clone()),
         _ => String::new(),
     }
 }

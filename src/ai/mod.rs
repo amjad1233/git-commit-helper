@@ -75,9 +75,7 @@ pub fn create_provider(config: &AppConfig) -> Result<Box<dyn AiProvider>> {
             let provider_config = config
                 .openai
                 .as_ref()
-                .ok_or_else(|| {
-                    crate::errors::AppError::MissingApiKey("openai".to_string())
-                })?;
+                .ok_or_else(|| crate::errors::AppError::MissingApiKey("openai".to_string()))?;
             Ok(Box::new(openai::OpenAiProvider::new(
                 provider_config.api_key.clone(),
                 provider_config.model.clone(),
@@ -87,9 +85,7 @@ pub fn create_provider(config: &AppConfig) -> Result<Box<dyn AiProvider>> {
             let provider_config = config
                 .anthropic
                 .as_ref()
-                .ok_or_else(|| {
-                    crate::errors::AppError::MissingApiKey("anthropic".to_string())
-                })?;
+                .ok_or_else(|| crate::errors::AppError::MissingApiKey("anthropic".to_string()))?;
             Ok(Box::new(anthropic::AnthropicProvider::new(
                 provider_config.api_key.clone(),
                 provider_config.model.clone(),
@@ -99,9 +95,7 @@ pub fn create_provider(config: &AppConfig) -> Result<Box<dyn AiProvider>> {
             let provider_config = config
                 .gemini
                 .as_ref()
-                .ok_or_else(|| {
-                    crate::errors::AppError::MissingApiKey("gemini".to_string())
-                })?;
+                .ok_or_else(|| crate::errors::AppError::MissingApiKey("gemini".to_string()))?;
             Ok(Box::new(gemini::GeminiProvider::new(
                 provider_config.api_key.clone(),
                 provider_config.model.clone(),
@@ -111,14 +105,14 @@ pub fn create_provider(config: &AppConfig) -> Result<Box<dyn AiProvider>> {
             let provider_config = config
                 .ollama
                 .as_ref()
-                .ok_or_else(|| {
-                    crate::errors::AppError::MissingApiKey("ollama".to_string())
-                })?;
+                .ok_or_else(|| crate::errors::AppError::MissingApiKey("ollama".to_string()))?;
             Ok(Box::new(ollama::OllamaProvider::new(
                 provider_config.host.clone(),
                 provider_config.model.clone(),
             )))
         }
-        unknown => bail!("Unknown AI provider: '{unknown}'. Valid options: openai, anthropic, gemini, ollama"),
+        unknown => bail!(
+            "Unknown AI provider: '{unknown}'. Valid options: openai, anthropic, gemini, ollama"
+        ),
     }
 }

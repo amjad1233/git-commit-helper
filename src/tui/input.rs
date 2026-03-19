@@ -121,10 +121,8 @@ fn handle_model_input(state: &mut TuiState, key: KeyEvent) {
             }
         }
         KeyCode::Enter => {
-            state.status_message = format!(
-                "Selected model: {}",
-                state.models[state.selected_model_idx]
-            );
+            state.status_message =
+                format!("Selected model: {}", state.models[state.selected_model_idx]);
             state.screen = Screen::Preferences;
         }
         _ => {}
