@@ -6,6 +6,7 @@
 use std::fs;
 use std::path::Path;
 use std::process;
+use std::time::SystemTime;
 
 use anyhow::{Context, Result};
 use clap::Parser;
@@ -15,6 +16,9 @@ mod cli;
 /// Default maximum diff size in characters.
 /// Roughly maps to ~3000 tokens for most models.
 const MAX_DIFF_CHARS: usize = 12_000;
+
+/// Minimum seconds between API calls to prevent accidental cost spikes.
+const MIN_REQUEST_INTERVAL_SECS: u64 = 2;
 
 #[tokio::main]
 async fn main() {
@@ -77,8 +81,20 @@ async fn generate(commit_msg_file: Option<String>) -> Result<()> {
     let prompt =
         git_commit_helper::ai::prompt::build_prompt(&context, &config.general.commit_style);
 
-    // Step 5: Call AI provider
+    // Step 5: Rate limit check — prevents accidental cost spikes from rapid commits
+    check_rate_limit()?;
+
+    // Step 6: Call AI provider
     let provider = git_commit_helper::ai::create_provider(&config)?;
+
+    // Warn if sending code to cloud (skip for Ollama which is local)
+    if config.general.provider != "ollama" && commit_msg_file.is_none() {
+        eprintln!(
+            "  Note: Your diff will be sent to {} (cloud). Use Ollama for local-only.",
+            provider.name()
+        );
+    }
+
     eprintln!(
         "  Asking {} to write your commit message...",
         provider.name()
@@ -315,6 +331,30 @@ fn nuke() -> Result<()> {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/// Simple file-based rate limiter.
+///
+/// Writes a timestamp to `~/.git-commit-helper/.last_request`.
+/// If the last request was less than `MIN_REQUEST_INTERVAL_SECS` ago,
+/// waits for the remaining time. Prevents accidental cost spikes
+/// from rapid-fire commits (e.g., `git commit --amend` loops).
+fn check_rate_limit() -> Result<()> {
+    let config_dir = git_commit_helper::config::storage::config_dir()?;
+    let stamp_file = config_dir.join(".last_request");
+
+    if let Ok(metadata) = fs::metadata(&stamp_file)
+        && let Ok(modified) = metadata.modified()
+        && let Ok(elapsed) = SystemTime::now().duration_since(modified)
+        && elapsed.as_secs() < MIN_REQUEST_INTERVAL_SECS
+    {
+        let wait = MIN_REQUEST_INTERVAL_SECS - elapsed.as_secs();
+        std::thread::sleep(std::time::Duration::from_secs(wait));
+    }
+
+    // Touch the file to record this request
+    fs::write(&stamp_file, "").ok();
+    Ok(())
+}
 
 /// Expands `~/` to the home directory in a path string.
 fn expand_home(path: &str, home: &Path) -> String {

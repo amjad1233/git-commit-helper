@@ -36,15 +36,15 @@ fn test_full_config_roundtrip() {
             projects: vec!["~/sites/my-app".to_string(), "~/work/frontend".to_string()],
         },
         openai: Some(OpenAiConfig {
-            api_key: "sk-test123".to_string(),
+            api_key: "sk-FAKE-TEST-KEY-DO-NOT-USE".to_string(),
             model: "gpt-4o".to_string(),
         }),
         anthropic: Some(git_commit_helper::config::model::AnthropicConfig {
-            api_key: "sk-ant-test".to_string(),
+            api_key: "sk-ant-FAKE-TEST-KEY-DO-NOT-USE".to_string(),
             model: "claude-sonnet-4-20250514".to_string(),
         }),
         gemini: Some(git_commit_helper::config::model::GeminiConfig {
-            api_key: "gemini-key".to_string(),
+            api_key: "FAKE-TEST-KEY-DO-NOT-USE".to_string(),
             model: "gemini-2.0-flash".to_string(),
         }),
         ollama: Some(OllamaConfig {

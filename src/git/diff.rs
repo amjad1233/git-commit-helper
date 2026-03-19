@@ -101,10 +101,14 @@ fn get_staged_stat() -> Result<String> {
 /// # Arguments
 ///
 /// - `diff` — The full diff text
-/// - `max_chars` — Maximum character count to allow
+/// - `max_chars` — Maximum character count to allow (capped at 50,000)
 pub fn truncate_diff(diff: &str, max_chars: usize) -> String {
+    /// Hard ceiling to prevent unbounded memory usage.
+    const ABSOLUTE_MAX_CHARS: usize = 50_000;
+
+    let safe_max = max_chars.min(ABSOLUTE_MAX_CHARS);
     let char_count = diff.chars().count();
-    if char_count <= max_chars {
+    if char_count <= safe_max {
         return diff.to_string();
     }
 
@@ -112,9 +116,9 @@ pub fn truncate_diff(diff: &str, max_chars: usize) -> String {
     // This avoids panicking on multi-byte UTF-8 characters (e.g., non-ASCII filenames).
     let byte_end = diff
         .char_indices()
-        .nth(max_chars)
+        .nth(safe_max)
         .map_or(diff.len(), |(idx, _)| idx);
     let truncated = &diff[..byte_end];
 
-    format!("{truncated}\n\n[truncated — diff was {char_count} chars, showing first {max_chars}]",)
+    format!("{truncated}\n\n[truncated — diff was {char_count} chars, showing first {safe_max}]",)
 }

@@ -93,10 +93,22 @@ fn handle_provider_input(state: &mut TuiState, key: KeyEvent) {
     }
 }
 
+/// Maximum length for API key / host input (1KB should be plenty).
+const MAX_INPUT_LENGTH: usize = 1024;
+
 /// API key input: typing adds characters, Backspace removes.
 fn handle_api_key_input(state: &mut TuiState, key: KeyEvent) {
     match key.code {
         KeyCode::Char(c) => {
+            if state.input_buffer.len() >= MAX_INPUT_LENGTH {
+                state.status_message =
+                    "Input too long. That's not an API key, that's a novel.".to_string();
+                return;
+            }
+            // Allow printable ASCII only — API keys and URLs don't need anything else
+            if !c.is_ascii_graphic() && c != ' ' {
+                return;
+            }
             state.input_buffer.push(c);
         }
         KeyCode::Backspace => {

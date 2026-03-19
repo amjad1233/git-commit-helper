@@ -66,6 +66,24 @@ pub fn load_config() -> Result<AppConfig> {
     if !path.exists() {
         return Err(AppError::ConfigNotFound.into());
     }
+
+    // Check permissions on load — warn and fix if the file is world-readable.
+    // This catches cases where the file was created before we added permission hardening.
+    #[cfg(unix)]
+    {
+        if let Ok(metadata) = fs::metadata(&path) {
+            let mode = metadata.permissions().mode();
+            if mode & 0o077 != 0 {
+                eprintln!(
+                    "  WARNING: Config file has insecure permissions ({:o}). Fixing to 600.",
+                    mode & 0o777
+                );
+                let secure = fs::Permissions::from_mode(0o600);
+                let _ = fs::set_permissions(&path, secure);
+            }
+        }
+    }
+
     let contents = fs::read_to_string(&path)
         .with_context(|| format!("Failed to read config file: {}", path.display()))?;
     let config: AppConfig =

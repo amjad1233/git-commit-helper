@@ -71,6 +71,15 @@ pub fn install_hook() -> Result<()> {
     fs::create_dir_all(&dir)
         .with_context(|| format!("Failed to create hooks directory: {}", dir.display()))?;
 
+    // Restrict hooks directory to owner-only (0700) — the hook script
+    // runs with your git permissions, so keep it locked down.
+    #[cfg(unix)]
+    {
+        let dir_permissions = fs::Permissions::from_mode(0o700);
+        fs::set_permissions(&dir, dir_permissions)
+            .with_context(|| format!("Failed to secure hooks directory: {}", dir.display()))?;
+    }
+
     // Check if user already has a custom hooksPath pointing elsewhere
     let existing_hooks_path = get_global_hooks_path();
     if let Some(ref existing) = existing_hooks_path {
@@ -104,10 +113,10 @@ pub fn install_hook() -> Result<()> {
     fs::write(&hook_path, HOOK_SCRIPT)
         .with_context(|| format!("Failed to write hook: {}", hook_path.display()))?;
 
-    // Make it executable (rwxr-xr-x) — Unix only
+    // Make it executable, owner-only (rwx------) — Unix only
     #[cfg(unix)]
     {
-        let permissions = fs::Permissions::from_mode(0o755);
+        let permissions = fs::Permissions::from_mode(0o700);
         fs::set_permissions(&hook_path, permissions)
             .with_context(|| format!("Failed to set hook permissions: {}", hook_path.display()))?;
     }
