@@ -208,16 +208,38 @@ pub fn install_alias() -> Result<()> {
 
 /// Removes the `git ai-commit` alias globally.
 ///
+/// Only removes the alias if it contains "git-commit-helper" — we don't
+/// want to delete an alias set by the user or another tool.
+///
 /// # Errors
 ///
 /// Returns an error if `git config` fails.
 pub fn uninstall_alias() -> Result<()> {
+    // First, check what the alias currently points to
+    let check = Command::new("git")
+        .args(["config", "--global", "alias.ai-commit"])
+        .output()
+        .context("Failed to read git alias")?;
+
+    if !check.status.success() {
+        // Alias doesn't exist — nothing to do
+        println!("  No git ai-commit alias found. Already clean.");
+        return Ok(());
+    }
+
+    let current_value = String::from_utf8_lossy(&check.stdout).trim().to_string();
+    if !current_value.contains("git-commit-helper") {
+        // Alias exists but wasn't set by us — hands off
+        println!("  git ai-commit alias exists but wasn't set by us. Leaving it alone.");
+        return Ok(());
+    }
+
+    // Safe to remove — it's ours
     let output = Command::new("git")
         .args(["config", "--global", "--unset", "alias.ai-commit"])
         .output()
         .context("Failed to unset git alias")?;
 
-    // Exit code 5 means the key didn't exist — that's fine
     if !output.status.success() && output.status.code() != Some(5) {
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(AppError::GitError(format!("Failed to unset alias: {stderr}")).into());

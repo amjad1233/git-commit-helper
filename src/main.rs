@@ -114,21 +114,35 @@ fn uninstall() -> Result<()> {
 }
 
 /// The nuclear option: remove everything git-commit-helper ever touched.
+///
+/// Safety measures:
+/// - Only removes hooks/aliases that contain our "git-commit-helper" marker
+/// - Warns about unexpected files before deleting the config directory
+/// - Only deletes the binary from `~/.cargo/bin/` (where `cargo install` puts it)
+/// - Never touches system directories (`/usr/`, `/opt/`, etc.)
+/// - Reports errors instead of silently ignoring them
 fn nuke() -> Result<()> {
-    use std::path::PathBuf;
-
     println!();
     println!("  Nuking git-commit-helper from orbit. It's the only way to be sure.");
     println!();
 
-    // 1. Remove global hook and alias (reuse existing logic)
-    let _ = git_commit_helper::git::hooks::uninstall_hook();
-    let _ = git_commit_helper::git::hooks::uninstall_alias();
+    // 1. Remove global hook and alias — report errors, don't swallow them
+    match git_commit_helper::git::hooks::uninstall_hook() {
+        Ok(()) => {}
+        Err(e) => eprintln!("  WARNING: Could not remove hook: {e}. Clean up manually."),
+    }
+    match git_commit_helper::git::hooks::uninstall_alias() {
+        Ok(()) => {}
+        Err(e) => eprintln!("  WARNING: Could not remove alias: {e}. Clean up manually."),
+    }
 
     // 2. Remove config directory (~/.git-commit-helper/)
     let home = dirs::home_dir().context("Could not determine home directory")?;
     let config_dir = home.join(".git-commit-helper");
     if config_dir.exists() {
+        // Warn about any unexpected files (things we didn't create)
+        warn_about_unexpected_files(&config_dir);
+
         fs::remove_dir_all(&config_dir)
             .with_context(|| format!("Failed to remove {}", config_dir.display()))?;
         println!("  Removed config directory: {}", config_dir.display());
@@ -136,27 +150,24 @@ fn nuke() -> Result<()> {
         println!("  No config directory found. Already clean.");
     }
 
-    // 3. Remove the binary itself
-    let binary_path = home.join(".cargo").join("bin").join("git-commit-helper");
-    if binary_path.exists() {
-        // On Unix, a running binary can delete itself
-        fs::remove_file(&binary_path)
-            .with_context(|| format!("Failed to remove {}", binary_path.display()))?;
-        println!("  Removed binary: {}", binary_path.display());
+    // 3. Remove the binary — ONLY from the cargo install location
+    //    We never delete from system paths (/usr/, /opt/, etc.) because
+    //    that could break package manager state (Homebrew, apt, etc.).
+    let cargo_bin = home.join(".cargo").join("bin").join("git-commit-helper");
+    if cargo_bin.exists() {
+        // On Unix, a running binary can delete itself safely
+        fs::remove_file(&cargo_bin)
+            .with_context(|| format!("Failed to remove {}", cargo_bin.display()))?;
+        println!("  Removed binary: {}", cargo_bin.display());
+    } else if let Ok(exe) = std::env::current_exe() {
+        // Binary isn't at the cargo location — it was installed differently
+        println!(
+            "  Binary is at {} (not installed via cargo).",
+            exe.display()
+        );
+        println!("  Please remove it using your package manager or manually.");
     } else {
-        // Try to find it via which
-        let current_exe = std::env::current_exe().ok();
-        if let Some(ref exe) = current_exe {
-            if exe.exists() && exe != &PathBuf::from("/usr/local/bin/git-commit-helper") {
-                fs::remove_file(exe)
-                    .with_context(|| format!("Failed to remove {}", exe.display()))?;
-                println!("  Removed binary: {}", exe.display());
-            }
-        } else {
-            println!(
-                "  Binary not found at expected location. You may need to remove it manually."
-            );
-        }
+        println!("  No binary found at ~/.cargo/bin/. Already clean.");
     }
 
     println!();
@@ -165,4 +176,50 @@ fn nuke() -> Result<()> {
     println!();
 
     Ok(())
+}
+
+/// Lists any files in the config directory that we didn't create.
+///
+/// Our expected files: `config.toml`, `hooks/`, `hooks/prepare-commit-msg`.
+/// Anything else gets a warning so the user knows it's about to be deleted.
+fn warn_about_unexpected_files(config_dir: &std::path::Path) {
+    let expected = ["config.toml", "hooks", "hooks/prepare-commit-msg"];
+
+    let Ok(entries) = walkdir_simple(config_dir) else {
+        return;
+    };
+
+    for path in entries {
+        let relative = path
+            .strip_prefix(config_dir)
+            .unwrap_or(&path)
+            .to_string_lossy();
+
+        if !expected.iter().any(|e| *e == relative.as_ref()) {
+            eprintln!(
+                "  WARNING: Unexpected file will be deleted: {}/{}",
+                config_dir.display(),
+                relative
+            );
+        }
+    }
+}
+
+/// Simple recursive directory listing (no external dependency).
+fn walkdir_simple(dir: &std::path::Path) -> Result<Vec<std::path::PathBuf>> {
+    let mut results = Vec::new();
+    if !dir.is_dir() {
+        return Ok(results);
+    }
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.is_dir() {
+            results.push(path.clone());
+            results.extend(walkdir_simple(&path)?);
+        } else {
+            results.push(path);
+        }
+    }
+    Ok(results)
 }
