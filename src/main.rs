@@ -38,6 +38,7 @@ async fn run(command: cli::Commands) -> Result<()> {
         }
         cli::Commands::Install => install(),
         cli::Commands::Uninstall => uninstall(),
+        cli::Commands::Nuke => nuke(),
     }
 }
 
@@ -104,10 +105,64 @@ fn install() -> Result<()> {
     Ok(())
 }
 
-/// Removes the git hook and alias from the current repository.
+/// Removes the global git hook and alias.
 fn uninstall() -> Result<()> {
     git_commit_helper::git::hooks::uninstall_hook()?;
     git_commit_helper::git::hooks::uninstall_alias()?;
     println!("\n  Removed. Back to writing commit messages by hand. Good luck out there.");
+    Ok(())
+}
+
+/// The nuclear option: remove everything git-commit-helper ever touched.
+fn nuke() -> Result<()> {
+    use std::path::PathBuf;
+
+    println!();
+    println!("  Nuking git-commit-helper from orbit. It's the only way to be sure.");
+    println!();
+
+    // 1. Remove global hook and alias (reuse existing logic)
+    let _ = git_commit_helper::git::hooks::uninstall_hook();
+    let _ = git_commit_helper::git::hooks::uninstall_alias();
+
+    // 2. Remove config directory (~/.git-commit-helper/)
+    let home = dirs::home_dir().context("Could not determine home directory")?;
+    let config_dir = home.join(".git-commit-helper");
+    if config_dir.exists() {
+        fs::remove_dir_all(&config_dir)
+            .with_context(|| format!("Failed to remove {}", config_dir.display()))?;
+        println!("  Removed config directory: {}", config_dir.display());
+    } else {
+        println!("  No config directory found. Already clean.");
+    }
+
+    // 3. Remove the binary itself
+    let binary_path = home.join(".cargo").join("bin").join("git-commit-helper");
+    if binary_path.exists() {
+        // On Unix, a running binary can delete itself
+        fs::remove_file(&binary_path)
+            .with_context(|| format!("Failed to remove {}", binary_path.display()))?;
+        println!("  Removed binary: {}", binary_path.display());
+    } else {
+        // Try to find it via which
+        let current_exe = std::env::current_exe().ok();
+        if let Some(ref exe) = current_exe {
+            if exe.exists() && exe != &PathBuf::from("/usr/local/bin/git-commit-helper") {
+                fs::remove_file(exe)
+                    .with_context(|| format!("Failed to remove {}", exe.display()))?;
+                println!("  Removed binary: {}", exe.display());
+            }
+        } else {
+            println!(
+                "  Binary not found at expected location. You may need to remove it manually."
+            );
+        }
+    }
+
+    println!();
+    println!("  Everything's gone. Like it was never here.");
+    println!("  To reinstall: cargo install --path <git-commit-helper-source-dir>");
+    println!();
+
     Ok(())
 }

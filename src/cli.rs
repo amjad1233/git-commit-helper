@@ -9,7 +9,8 @@
 //! - `generate` — Create a commit message from staged changes
 //! - `config` — Open TUI for interactive configuration
 //! - `install` — Set up git hook and alias in current repo
-//! - `uninstall` — Remove git hook and alias from current repo
+//! - `uninstall` — Remove git hook and alias
+//! - `nuke` — Full uninstall: hooks, alias, config, binary — everything
 
 use clap::{Parser, Subcommand};
 
@@ -52,4 +53,13 @@ pub enum Commands {
 
     /// Remove the global git hook and alias.
     Uninstall,
+
+    /// Full uninstall: remove hooks, alias, config, and the binary itself.
+    ///
+    /// The nuclear option. Removes everything git-commit-helper ever touched:
+    /// - Global `prepare-commit-msg` hook
+    /// - Global `git ai-commit` alias
+    /// - Config directory (`~/.git-commit-helper/`)
+    /// - The binary itself (`~/.cargo/bin/git-commit-helper`)
+    Nuke,
 }
