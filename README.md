@@ -49,9 +49,26 @@ There are many AI commit tools out there (OpenCommit, aicommits, gptcommit, etc.
 
 ### 1. Install
 
+**macOS (Homebrew):**
 ```bash
-# Build from source (requires Rust -- https://rustup.rs)
-cargo install --path .
+brew tap amjad1233/tap
+brew install git-commit-helper
+```
+
+**Linux (pre-built binary):**
+```bash
+# x86_64
+curl -sL https://github.com/amjad1233/git-commit-helper/releases/latest/download/git-commit-helper-x86_64-unknown-linux-gnu.tar.gz | tar xz
+sudo mv git-commit-helper /usr/local/bin/
+
+# ARM64
+curl -sL https://github.com/amjad1233/git-commit-helper/releases/latest/download/git-commit-helper-aarch64-unknown-linux-gnu.tar.gz | tar xz
+sudo mv git-commit-helper /usr/local/bin/
+```
+
+**From source (any platform with Rust):**
+```bash
+cargo install --git https://github.com/amjad1233/git-commit-helper
 ```
 
 ### 2. Get an API Key
