@@ -64,20 +64,20 @@ impl AiProvider for OllamaProvider {
             }))
             .send()
             .await
-            .map_err(|e| AppError::ProviderError {
+            .map_err(|_| AppError::ProviderError {
                 provider: "ollama".to_string(),
-                message: format!(
-                    "Could not connect to Ollama at {}. Is it running? ({})",
-                    self.host, e
-                ),
+                message:
+                    "Could not connect to Ollama. Is it running? Check `git-commit-helper config`."
+                        .to_string(),
             })?;
 
         if !response.status().is_success() {
-            let status = response.status();
-            let body = response.text().await.unwrap_or_default();
+            let status = response.status().as_u16();
             return Err(AppError::ProviderError {
                 provider: "ollama".to_string(),
-                message: format!("HTTP {status}: {body}"),
+                message: format!(
+                    "Request failed (HTTP {status}). Check that the model is pulled and Ollama is running."
+                ),
             }
             .into());
         }

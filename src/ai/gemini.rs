@@ -6,7 +6,7 @@
 //! # API Reference
 //!
 //! Endpoint: `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`
-//! Auth: `?key=<api_key>` query parameter
+//! Auth: `x-goog-api-key` header
 
 use anyhow::Result;
 use async_trait::async_trait;
@@ -44,14 +44,17 @@ impl AiProvider for GeminiProvider {
     }
 
     async fn generate(&self, prompt: &str) -> Result<String> {
+        // Use header auth instead of query parameter to avoid key leaking
+        // into server logs, proxy logs, and referer headers.
         let url = format!(
-            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}",
-            self.model, self.api_key
+            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",
+            self.model
         );
 
         let response = self
             .client
             .post(&url)
+            .header("x-goog-api-key", &self.api_key)
             .json(&json!({
                 "contents": [
                     {
@@ -72,10 +75,9 @@ impl AiProvider for GeminiProvider {
 
         if !response.status().is_success() {
             let status = response.status();
-            let body = response.text().await.unwrap_or_default();
             return Err(AppError::ProviderError {
                 provider: "gemini".to_string(),
-                message: format!("HTTP {status}: {body}"),
+                message: sanitize_api_error(status.as_u16()),
             }
             .into());
         }
@@ -92,5 +94,16 @@ impl AiProvider for GeminiProvider {
             })?;
 
         Ok(content.trim().to_string())
+    }
+}
+
+/// Returns a user-friendly error message without leaking API response bodies.
+fn sanitize_api_error(status: u16) -> String {
+    match status {
+        401 => "Authentication failed. Check your API key in `git-commit-helper config`.".into(),
+        403 => "Access denied. Your API key may lack permissions or be disabled.".into(),
+        429 => "Rate limit exceeded. Wait a moment and try again.".into(),
+        500..=599 => "Gemini server error. Try again in a few seconds.".into(),
+        _ => format!("Request failed (HTTP {status}). Check your API key and network connection."),
     }
 }

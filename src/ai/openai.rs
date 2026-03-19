@@ -63,11 +63,11 @@ impl AiProvider for OpenAiProvider {
             .await?;
 
         if !response.status().is_success() {
-            let status = response.status();
-            let body = response.text().await.unwrap_or_default();
+            let status = response.status().as_u16();
+            // Don't dump the full response body — it may echo request details
             return Err(AppError::ProviderError {
                 provider: "openai".to_string(),
-                message: format!("HTTP {status}: {body}"),
+                message: sanitize_api_error(status),
             }
             .into());
         }
@@ -84,5 +84,16 @@ impl AiProvider for OpenAiProvider {
             })?;
 
         Ok(content.trim().to_string())
+    }
+}
+
+/// Returns a user-friendly error message without leaking API response bodies.
+fn sanitize_api_error(status: u16) -> String {
+    match status {
+        401 => "Authentication failed. Check your API key in `git-commit-helper config`.".into(),
+        403 => "Access denied. Your API key may lack permissions.".into(),
+        429 => "Rate limit exceeded. Wait a moment and try again.".into(),
+        500..=599 => "OpenAI server error. Try again in a few seconds.".into(),
+        _ => format!("Request failed (HTTP {status}). Check your API key and network connection."),
     }
 }

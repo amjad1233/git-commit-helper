@@ -10,6 +10,8 @@
 //! - Linux: `/home/<name>/.git-commit-helper/config.toml`
 
 use std::fs;
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
@@ -31,6 +33,15 @@ pub fn config_dir() -> Result<PathBuf> {
     if !dir.exists() {
         fs::create_dir_all(&dir)
             .with_context(|| format!("Failed to create config directory: {}", dir.display()))?;
+
+        // Restrict directory to owner-only (0700) — it contains API keys.
+        #[cfg(unix)]
+        {
+            let permissions = fs::Permissions::from_mode(0o700);
+            fs::set_permissions(&dir, permissions).with_context(|| {
+                format!("Failed to set secure permissions on {}", dir.display())
+            })?;
+        }
     }
     Ok(dir)
 }
@@ -75,5 +86,15 @@ pub fn save_config(config: &AppConfig) -> Result<()> {
     let contents = toml::to_string_pretty(config).context("Failed to serialize config to TOML")?;
     fs::write(&path, contents)
         .with_context(|| format!("Failed to write config file: {}", path.display()))?;
+
+    // Restrict permissions to owner-only (0600) since the file contains API keys.
+    // Without this, other users on the system could read your keys.
+    #[cfg(unix)]
+    {
+        let permissions = fs::Permissions::from_mode(0o600);
+        fs::set_permissions(&path, permissions)
+            .with_context(|| format!("Failed to set secure permissions on {}", path.display()))?;
+    }
+
     Ok(())
 }

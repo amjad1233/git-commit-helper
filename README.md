@@ -431,9 +431,33 @@ That's it. The trait is two methods. You can do this.
 
 - **Opt-in only** -- code is never sent to AI unless you run `init` in that project
 - **API keys stored locally** -- in `~/.git-commit-helper/config.toml`, not in any repo
+- **File permissions locked down** -- config file is 0600 (owner read/write only), directory is 0700
+- **API keys never in URLs** -- all providers use header-based auth (including Gemini)
+- **Error messages sanitized** -- API responses are never dumped raw; errors show status codes + guidance only
 - **Ollama option** -- run models locally for sensitive repos, zero data leaves your machine
 - **Safe uninstall** -- `nuke` only removes what it installed, never touches system paths
 - **Hook safety** -- only removes hooks/aliases that contain the "git-commit-helper" marker
+
+### What Your Code Sees
+
+When you use a **cloud provider** (OpenAI, Anthropic, Gemini), your staged `git diff` is sent to their API. This means:
+
+- Your code changes leave your machine
+- Review staged changes before committing sensitive repos
+- Don't stage files containing passwords, API keys, or private keys
+- Cloud providers may log or process your requests per their privacy policies
+
+When you use **Ollama**, everything stays local. No data leaves your machine. Use this for:
+- Private/proprietary code
+- Repos with secrets or credentials
+- Compliance-sensitive environments
+
+### API Key Safety
+
+- Config file (`~/.git-commit-helper/config.toml`) is restricted to owner-only permissions (0600)
+- Never commit this file to version control
+- Add `~/.git-commit-helper/` to your global gitignore: `echo '.git-commit-helper/' >> ~/.gitignore_global`
+- Rotate API keys periodically
 
 ## Contributing
 
