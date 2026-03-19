@@ -1,8 +1,10 @@
 //! Git hook installation and removal.
 //!
-//! Manages the `prepare-commit-msg` hook and the `git ai-commit` alias.
-//! The hook auto-generates commit messages when the user runs `git commit`.
-//! The alias provides an explicit `git ai-commit` command.
+//! By default, installs globally using `git config --global core.hooksPath`.
+//! This means every repo on your machine gets AI commit messages automatically.
+//! No need to run `install` in each project.
+//!
+//! The alias `git ai-commit` is also set globally.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -38,41 +40,54 @@ if command -v git-commit-helper >/dev/null 2>&1; then
 fi
 "#;
 
-/// Returns the path to the git hooks directory for the current repo.
+/// Returns the path to the global hooks directory: `~/.git-commit-helper/hooks/`
+///
+/// This is where we store the hook script. We then point git's
+/// `core.hooksPath` to this directory.
 ///
 /// # Errors
 ///
-/// Returns [`AppError::GitError`] if not in a git repository.
-fn hooks_dir() -> Result<PathBuf> {
-    let output = Command::new("git")
-        .args(["rev-parse", "--git-dir"])
-        .output()
-        .context("Failed to find git directory. Are you in a git repository?")?;
-
-    if !output.status.success() {
-        return Err(AppError::GitError("Not in a git repository.".to_string()).into());
-    }
-
-    let git_dir = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    Ok(PathBuf::from(git_dir).join("hooks"))
+/// Returns an error if the home directory can't be determined.
+fn global_hooks_dir() -> Result<PathBuf> {
+    let home = dirs::home_dir().context("Could not determine home directory")?;
+    let dir = home.join(".git-commit-helper").join("hooks");
+    Ok(dir)
 }
 
-/// Installs the `prepare-commit-msg` hook in the current repository.
+/// Installs the `prepare-commit-msg` hook globally for all repositories.
 ///
-/// Creates the hooks directory if needed, writes the hook script,
-/// and sets executable permissions.
+/// 1. Writes the hook script to `~/.git-commit-helper/hooks/prepare-commit-msg`
+/// 2. Sets `git config --global core.hooksPath` to point there
+///
+/// If the user already has a `core.hooksPath` set to a different directory,
+/// we warn them and offer guidance.
 ///
 /// # Errors
 ///
-/// Returns an error if the hook file can't be written or chmod'd.
+/// Returns an error if the hook file can't be written or git config fails.
 pub fn install_hook() -> Result<()> {
-    let dir = hooks_dir()?;
+    let dir = global_hooks_dir()?;
     fs::create_dir_all(&dir)
         .with_context(|| format!("Failed to create hooks directory: {}", dir.display()))?;
 
+    // Check if user already has a custom hooksPath pointing elsewhere
+    let existing_hooks_path = get_global_hooks_path();
+    if let Some(ref existing) = existing_hooks_path {
+        let existing_path = PathBuf::from(existing);
+        if existing_path != dir && existing_path.exists() {
+            anyhow::bail!(
+                "Git already has a global hooksPath set to: {existing}\n\
+                 We don't want to override that and break your existing hooks.\n\n\
+                 Options:\n\
+                 1. Copy your existing hooks into ~/.git-commit-helper/hooks/ and re-run install\n\
+                 2. Add our hook script manually to your existing hooks directory"
+            );
+        }
+    }
+
     let hook_path = dir.join("prepare-commit-msg");
 
-    // Warn if a hook already exists that we didn't create
+    // If our hook already exists, just overwrite it (it's ours)
     if hook_path.exists() {
         let existing = fs::read_to_string(&hook_path).unwrap_or_default();
         if !existing.contains("git-commit-helper") {
@@ -84,56 +99,89 @@ pub fn install_hook() -> Result<()> {
         }
     }
 
+    // Write the hook script
     fs::write(&hook_path, HOOK_SCRIPT)
         .with_context(|| format!("Failed to write hook: {}", hook_path.display()))?;
 
-    // Make the hook executable (rwxr-xr-x)
+    // Make it executable (rwxr-xr-x)
     let permissions = fs::Permissions::from_mode(0o755);
     fs::set_permissions(&hook_path, permissions)
         .with_context(|| format!("Failed to set hook permissions: {}", hook_path.display()))?;
 
+    // Point git's global hooksPath to our directory
+    let output = Command::new("git")
+        .args([
+            "config",
+            "--global",
+            "core.hooksPath",
+            &dir.to_string_lossy(),
+        ])
+        .output()
+        .context("Failed to set global core.hooksPath")?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(AppError::GitError(format!("Failed to set core.hooksPath: {stderr}")).into());
+    }
+
+    println!("  Installed global hook at {}", hook_path.display());
     println!(
-        "Installed prepare-commit-msg hook at {}",
-        hook_path.display()
+        "  Set git config --global core.hooksPath = {}",
+        dir.display()
     );
     Ok(())
 }
 
-/// Removes the `prepare-commit-msg` hook if it was installed by us.
+/// Removes the global `prepare-commit-msg` hook and unsets `core.hooksPath`.
 ///
 /// Only removes hooks that contain the "git-commit-helper" marker.
-/// Leaves other hooks untouched.
+/// Only unsets `core.hooksPath` if it points to our directory.
 ///
 /// # Errors
 ///
 /// Returns an error if the file can't be read or deleted.
 pub fn uninstall_hook() -> Result<()> {
-    let hook_path = hooks_dir()?.join("prepare-commit-msg");
+    let dir = global_hooks_dir()?;
+    let hook_path = dir.join("prepare-commit-msg");
 
-    if !hook_path.exists() {
-        println!("No prepare-commit-msg hook found. Nothing to remove.");
-        return Ok(());
+    if hook_path.exists() {
+        let contents = fs::read_to_string(&hook_path)
+            .with_context(|| format!("Failed to read hook: {}", hook_path.display()))?;
+
+        if contents.contains("git-commit-helper") {
+            fs::remove_file(&hook_path)
+                .with_context(|| format!("Failed to remove hook: {}", hook_path.display()))?;
+            println!("  Removed global prepare-commit-msg hook.");
+        } else {
+            println!(
+                "  Hook at {} wasn't ours. Leaving it alone.",
+                hook_path.display()
+            );
+        }
+    } else {
+        println!("  No global hook found. Nothing to remove.");
     }
 
-    let contents = fs::read_to_string(&hook_path)
-        .with_context(|| format!("Failed to read hook: {}", hook_path.display()))?;
+    // Unset core.hooksPath only if it points to our directory
+    if let Some(ref existing) = get_global_hooks_path() {
+        if *existing == dir.to_string_lossy() {
+            let output = Command::new("git")
+                .args(["config", "--global", "--unset", "core.hooksPath"])
+                .output()
+                .context("Failed to unset core.hooksPath")?;
 
-    if !contents.contains("git-commit-helper") {
-        println!("The existing prepare-commit-msg hook wasn't installed by us. Leaving it alone.");
-        return Ok(());
+            if output.status.success() || output.status.code() == Some(5) {
+                println!("  Unset git config --global core.hooksPath.");
+            }
+        } else {
+            println!("  core.hooksPath points to {existing}, not ours. Leaving it alone.");
+        }
     }
 
-    fs::remove_file(&hook_path)
-        .with_context(|| format!("Failed to remove hook: {}", hook_path.display()))?;
-
-    println!("Removed prepare-commit-msg hook.");
     Ok(())
 }
 
-/// Sets up the `git ai-commit` alias in the current repository.
-///
-/// The alias runs `git-commit-helper generate` and then commits
-/// with the generated message.
+/// Sets up the `git ai-commit` alias globally.
 ///
 /// # Errors
 ///
@@ -142,6 +190,7 @@ pub fn install_alias() -> Result<()> {
     let output = Command::new("git")
         .args([
             "config",
+            "--global",
             "alias.ai-commit",
             "!git-commit-helper generate | git commit -F -",
         ])
@@ -153,18 +202,18 @@ pub fn install_alias() -> Result<()> {
         return Err(AppError::GitError(format!("Failed to set alias: {stderr}")).into());
     }
 
-    println!("Installed git alias: git ai-commit");
+    println!("  Installed global git alias: git ai-commit");
     Ok(())
 }
 
-/// Removes the `git ai-commit` alias from the current repository.
+/// Removes the `git ai-commit` alias globally.
 ///
 /// # Errors
 ///
 /// Returns an error if `git config` fails.
 pub fn uninstall_alias() -> Result<()> {
     let output = Command::new("git")
-        .args(["config", "--unset", "alias.ai-commit"])
+        .args(["config", "--global", "--unset", "alias.ai-commit"])
         .output()
         .context("Failed to unset git alias")?;
 
@@ -174,6 +223,21 @@ pub fn uninstall_alias() -> Result<()> {
         return Err(AppError::GitError(format!("Failed to unset alias: {stderr}")).into());
     }
 
-    println!("Removed git alias: git ai-commit");
+    println!("  Removed global git alias: git ai-commit");
     Ok(())
+}
+
+/// Reads the current global `core.hooksPath` setting, if any.
+fn get_global_hooks_path() -> Option<String> {
+    let output = Command::new("git")
+        .args(["config", "--global", "core.hooksPath"])
+        .output()
+        .ok()?;
+
+    if output.status.success() {
+        let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if path.is_empty() { None } else { Some(path) }
+    } else {
+        None
+    }
 }

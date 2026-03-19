@@ -87,14 +87,14 @@ async fn generate(commit_msg_file: Option<String>) -> Result<()> {
     Ok(())
 }
 
-/// Installs the git hook and alias in the current repository.
+/// Installs the git hook and alias globally (all repos on this machine).
 fn install() -> Result<()> {
     git_commit_helper::git::hooks::install_hook()?;
     git_commit_helper::git::hooks::install_alias()?;
     println!();
-    println!("  All set! Your commit messages just got an upgrade.");
+    println!("  All set! AI commit messages are now active for ALL your repos.");
     println!();
-    println!("  Try it out:");
+    println!("  Try it in any repo:");
     println!("    git add .");
     println!("    git commit          # AI writes the message, you review it");
     println!("    git ai-commit       # same thing, explicit command");

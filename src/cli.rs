@@ -43,13 +43,13 @@ pub enum Commands {
     /// Open the TUI to configure providers and preferences.
     Config,
 
-    /// Install the git hook and alias in the current repository.
+    /// Install the git hook and alias globally (all repos on this machine).
     ///
     /// Sets up:
-    /// - `prepare-commit-msg` hook (auto-generates messages on `git commit`)
-    /// - `git ai-commit` alias (explicit command to generate and commit)
+    /// - Global `prepare-commit-msg` hook via `core.hooksPath`
+    /// - Global `git ai-commit` alias
     Install,
 
-    /// Remove the git hook and alias from the current repository.
+    /// Remove the global git hook and alias.
     Uninstall,
 }
