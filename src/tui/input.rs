@@ -11,23 +11,26 @@ use super::app::{Screen, TuiState};
 /// Handles a key press event by updating the TUI state.
 ///
 /// The behavior depends on which screen is active:
-/// - **Provider/Model screens:** ↑/↓ navigate the list
+/// - **Provider/Model screens:** arrow keys navigate the list
 /// - **API Key screen:** typing inserts characters, Backspace deletes
-/// - **Preferences screen:** ↑/↓ toggle commit style, Enter toggles auto-commit
-/// - **All screens:** Tab moves to the next screen, Esc saves and quits
+/// - **Preferences screen:** arrow keys toggle style, Enter toggles auto-commit
+/// - **All screens:** Tab = next screen, q/Esc = save & quit
 pub fn handle_input(state: &mut TuiState, key: KeyEvent) {
-    // Global keys
+    // Global keys (work on every screen)
     match key.code {
         KeyCode::Tab => {
             state.screen = next_screen(state.screen);
-            state.status_message =
-                "Tab: next screen | Enter: select | Esc: save & quit".to_string();
             return;
         }
         KeyCode::BackTab => {
             state.screen = prev_screen(state.screen);
-            state.status_message =
-                "Tab: next screen | Enter: select | Esc: save & quit".to_string();
+            return;
+        }
+        // 'q' quits on every screen EXCEPT the API key screen
+        // (where the user might literally be typing the letter q)
+        KeyCode::Char('q') if state.screen != Screen::ApiKey => {
+            state.save();
+            state.should_quit = true;
             return;
         }
         _ => {}
@@ -62,7 +65,7 @@ fn prev_screen(current: Screen) -> Screen {
     }
 }
 
-/// Provider selection: ↑/↓ to navigate, Enter to confirm.
+/// Provider selection: arrow keys to navigate, Enter to confirm.
 fn handle_provider_input(state: &mut TuiState, key: KeyEvent) {
     match key.code {
         KeyCode::Up => {
@@ -81,7 +84,7 @@ fn handle_provider_input(state: &mut TuiState, key: KeyEvent) {
             state.config.general.provider =
                 state.providers[state.selected_provider_idx].to_string();
             state.status_message = format!(
-                "Selected provider: {}",
+                "Nice pick! {} it is. Now let's get your API key...",
                 state.providers[state.selected_provider_idx]
             );
             state.screen = Screen::ApiKey;
@@ -100,14 +103,19 @@ fn handle_api_key_input(state: &mut TuiState, key: KeyEvent) {
             state.input_buffer.pop();
         }
         KeyCode::Enter => {
-            state.status_message = "API key updated. Press Tab to continue.".to_string();
-            state.screen = Screen::Model;
+            if state.input_buffer.is_empty() {
+                state.status_message =
+                    "Psst... you need to actually paste a key first.".to_string();
+            } else {
+                state.status_message = "Key saved! Let's pick a model...".to_string();
+                state.screen = Screen::Model;
+            }
         }
         _ => {}
     }
 }
 
-/// Model selection: ↑/↓ to navigate.
+/// Model selection: arrow keys to navigate.
 fn handle_model_input(state: &mut TuiState, key: KeyEvent) {
     match key.code {
         KeyCode::Up => {
@@ -121,15 +129,17 @@ fn handle_model_input(state: &mut TuiState, key: KeyEvent) {
             }
         }
         KeyCode::Enter => {
-            state.status_message =
-                format!("Selected model: {}", state.models[state.selected_model_idx]);
+            state.status_message = format!(
+                "{} selected. Last step -- preferences!",
+                state.models[state.selected_model_idx]
+            );
             state.screen = Screen::Preferences;
         }
         _ => {}
     }
 }
 
-/// Preferences: ↑/↓ for commit style, Enter for auto-commit toggle.
+/// Preferences: arrow keys for commit style, Enter for auto-commit toggle.
 fn handle_preferences_input(state: &mut TuiState, key: KeyEvent) {
     match key.code {
         KeyCode::Up | KeyCode::Down => {
@@ -143,14 +153,11 @@ fn handle_preferences_input(state: &mut TuiState, key: KeyEvent) {
         }
         KeyCode::Enter => {
             state.config.general.auto_commit = !state.config.general.auto_commit;
-            state.status_message = format!(
-                "Auto-commit: {}",
-                if state.config.general.auto_commit {
-                    "ON"
-                } else {
-                    "OFF"
-                }
-            );
+            state.status_message = if state.config.general.auto_commit {
+                "Auto-commit ON. You trust AI more than I would.".to_string()
+            } else {
+                "Auto-commit OFF. Trust but verify. Wise.".to_string()
+            };
         }
         _ => {}
     }

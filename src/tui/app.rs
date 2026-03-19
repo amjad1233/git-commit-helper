@@ -77,7 +77,8 @@ impl TuiState {
             screen: Screen::Provider,
             input_buffer,
             should_quit: false,
-            status_message: "Tab: next screen | Enter: select | Esc: save & quit".to_string(),
+            status_message: "Welcome! Pick a provider to get started. Press q or Esc when done."
+                .to_string(),
             providers,
             selected_provider_idx,
             models,
@@ -130,8 +131,11 @@ impl TuiState {
         }
 
         match save_config(&self.config) {
-            Ok(()) => self.status_message = "Configuration saved!".to_string(),
-            Err(e) => self.status_message = format!("Error saving: {e}"),
+            Ok(()) => {
+                self.status_message =
+                    "Config saved! You're all set. Now go commit some code.".to_string();
+            }
+            Err(e) => self.status_message = format!("Uh oh, save failed: {e}"),
         }
     }
 

@@ -62,7 +62,10 @@ async fn generate(commit_msg_file: Option<String>) -> Result<()> {
 
     // Step 4: Call AI provider
     let provider = git_commit_helper::ai::create_provider(&config)?;
-    eprintln!("Generating commit message with {}...", provider.name());
+    eprintln!(
+        "  Asking {} to write your commit message...",
+        provider.name()
+    );
     let message = provider.generate(&prompt).await?;
 
     // Step 5: Output
@@ -88,9 +91,16 @@ async fn generate(commit_msg_file: Option<String>) -> Result<()> {
 fn install() -> Result<()> {
     git_commit_helper::git::hooks::install_hook()?;
     git_commit_helper::git::hooks::install_alias()?;
-    println!("\nDone! You can now:");
-    println!("  - Run `git commit` (hook auto-generates message)");
-    println!("  - Run `git ai-commit` (explicit AI commit)");
+    println!();
+    println!("  All set! Your commit messages just got an upgrade.");
+    println!();
+    println!("  Try it out:");
+    println!("    git add .");
+    println!("    git commit          # AI writes the message, you review it");
+    println!("    git ai-commit       # same thing, explicit command");
+    println!();
+    println!("  To configure: git-commit-helper config");
+    println!("  To remove:    git-commit-helper uninstall");
     Ok(())
 }
 
@@ -98,6 +108,6 @@ fn install() -> Result<()> {
 fn uninstall() -> Result<()> {
     git_commit_helper::git::hooks::uninstall_hook()?;
     git_commit_helper::git::hooks::uninstall_alias()?;
-    println!("\nDone! Git hook and alias removed.");
+    println!("\n  Removed. Back to writing commit messages by hand. Good luck out there.");
     Ok(())
 }
