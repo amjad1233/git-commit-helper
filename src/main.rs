@@ -51,8 +51,18 @@ async fn run(command: cli::Commands) -> Result<()> {
 /// 4. Send to AI provider
 /// 5. Output the result (to stdout or to a file for git hooks)
 async fn generate(commit_msg_file: Option<String>) -> Result<()> {
+    // Step 0: Check if this project is excluded
+    if should_skip_project()? {
+        return Ok(());
+    }
+
     // Step 1: Load config
     let config = git_commit_helper::config::storage::load_config()?;
+
+    // Step 1.5: Check config-based exclusions
+    if is_path_excluded(&config) {
+        return Ok(());
+    }
 
     // Step 2: Gather diff context
     let context = git_commit_helper::git::diff::gather_diff_context(MAX_DIFF_CHARS)?;
@@ -103,6 +113,61 @@ fn install() -> Result<()> {
     println!("  To configure: git-commit-helper config");
     println!("  To remove:    git-commit-helper uninstall");
     Ok(())
+}
+
+/// Checks if this repo has a `.no-ai-commit` marker file.
+///
+/// Drop a `.no-ai-commit` file in any repo root to skip AI generation.
+/// The file can be empty — its existence is all that matters.
+fn should_skip_project() -> Result<bool> {
+    let cwd = std::env::current_dir().context("Could not determine current directory")?;
+
+    // Walk up from cwd to find the repo root (where .git is)
+    let mut dir = cwd.as_path();
+    loop {
+        if dir.join(".no-ai-commit").exists() {
+            eprintln!("  Skipping AI — .no-ai-commit found in {}", dir.display());
+            return Ok(true);
+        }
+        // Stop at .git (repo root)
+        if dir.join(".git").exists() {
+            break;
+        }
+        match dir.parent() {
+            Some(parent) => dir = parent,
+            None => break,
+        }
+    }
+
+    Ok(false)
+}
+
+/// Checks if the current directory matches any `exclude_paths` in config.
+///
+/// Supports `~/` shorthand for the home directory.
+fn is_path_excluded(config: &git_commit_helper::config::model::AppConfig) -> bool {
+    let Ok(cwd) = std::env::current_dir() else {
+        return false;
+    };
+    let cwd_str = cwd.to_string_lossy();
+
+    let home = dirs::home_dir().unwrap_or_default();
+
+    for exclude in &config.general.exclude_paths {
+        // Expand ~/
+        let expanded = if let Some(rest) = exclude.strip_prefix("~/") {
+            home.join(rest).to_string_lossy().to_string()
+        } else {
+            exclude.clone()
+        };
+
+        if cwd_str.starts_with(&expanded) {
+            eprintln!("  Skipping AI — project excluded in config: {exclude}");
+            return true;
+        }
+    }
+
+    false
 }
 
 /// Removes the global git hook and alias.

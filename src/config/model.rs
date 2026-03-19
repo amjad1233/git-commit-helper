@@ -59,6 +59,15 @@ pub struct GeneralConfig {
     /// If `true`, skip the editor and commit directly with the generated message.
     /// If `false` (default), pre-fill the editor so the user can review/edit.
     pub auto_commit: bool,
+
+    /// Paths to exclude from AI commit message generation.
+    ///
+    /// If the current working directory starts with any of these paths,
+    /// the hook silently skips AI generation. Supports home dir shorthand `~/`.
+    ///
+    /// Example: `["/Users/me/work/secret-project", "~/personal/diary"]`
+    #[serde(default)]
+    pub exclude_paths: Vec<String>,
 }
 
 /// `OpenAI`-specific configuration.
@@ -110,6 +119,7 @@ impl Default for GeneralConfig {
             provider: "openai".to_string(),
             commit_style: "conventional".to_string(),
             auto_commit: false,
+            exclude_paths: Vec::new(),
         }
     }
 }
