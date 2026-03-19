@@ -8,8 +8,10 @@
 //!
 //! - `generate` — Create a commit message from staged changes
 //! - `config` — Open TUI for interactive configuration
-//! - `install` — Set up git hook and alias in current repo
-//! - `uninstall` — Remove git hook and alias
+//! - `init` — Enable AI commits for the current project
+//! - `exclude` — Disable AI commits for the current project
+//! - `install` — Set up global git hook and alias
+//! - `uninstall` — Remove global git hook and alias
 //! - `nuke` — Full uninstall: hooks, alias, config, binary — everything
 
 use clap::{Parser, Subcommand};
@@ -44,11 +46,27 @@ pub enum Commands {
     /// Open the TUI to configure providers and preferences.
     Config,
 
+    /// Enable AI commits for the current project.
+    ///
+    /// Adds the current directory to the list of active projects.
+    /// AI commit messages only work in projects you've explicitly initialized.
+    Init,
+
+    /// Disable AI commits for the current project.
+    ///
+    /// Removes the current directory from the list of active projects.
+    Exclude,
+
+    /// Show which projects have AI commits enabled.
+    Status,
+
     /// Install the git hook and alias globally (all repos on this machine).
     ///
     /// Sets up:
     /// - Global `prepare-commit-msg` hook via `core.hooksPath`
     /// - Global `git ai-commit` alias
+    ///
+    /// The hook only generates messages in projects enabled with `init`.
     Install,
 
     /// Remove the global git hook and alias.

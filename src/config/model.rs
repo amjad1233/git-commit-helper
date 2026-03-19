@@ -60,14 +60,15 @@ pub struct GeneralConfig {
     /// If `false` (default), pre-fill the editor so the user can review/edit.
     pub auto_commit: bool,
 
-    /// Paths to exclude from AI commit message generation.
+    /// Projects where AI commit messages are active.
     ///
-    /// If the current working directory starts with any of these paths,
-    /// the hook silently skips AI generation. Supports home dir shorthand `~/`.
+    /// AI only generates messages when the current directory is inside
+    /// one of these paths. Managed by `git-commit-helper init` and `exclude`.
+    /// Supports home dir shorthand `~/`.
     ///
-    /// Example: `["/Users/me/work/secret-project", "~/personal/diary"]`
+    /// Example: `["~/sites/personal/my-app", "~/work/frontend"]`
     #[serde(default)]
-    pub exclude_paths: Vec<String>,
+    pub projects: Vec<String>,
 }
 
 /// `OpenAI`-specific configuration.
@@ -119,7 +120,7 @@ impl Default for GeneralConfig {
             provider: "openai".to_string(),
             commit_style: "conventional".to_string(),
             auto_commit: false,
-            exclude_paths: Vec::new(),
+            projects: Vec::new(),
         }
     }
 }

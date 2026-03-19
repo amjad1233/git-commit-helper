@@ -33,7 +33,7 @@ fn test_full_config_roundtrip() {
             provider: "ollama".to_string(),
             commit_style: "repo-aware".to_string(),
             auto_commit: true,
-            exclude_paths: vec!["~/secret-project".to_string(), "/opt/private".to_string()],
+            projects: vec!["~/sites/my-app".to_string(), "~/work/frontend".to_string()],
         },
         openai: Some(OpenAiConfig {
             api_key: "sk-test123".to_string(),

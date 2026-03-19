@@ -4,6 +4,7 @@
 //! Run `git-commit-helper --help` for usage information.
 
 use std::fs;
+use std::path::Path;
 use std::process;
 
 use anyhow::{Context, Result};
@@ -27,13 +28,17 @@ async fn main() {
 }
 
 /// Dispatches the CLI command to the appropriate handler.
-///
-/// Separated from `main()` so errors can be handled cleanly.
 async fn run(command: cli::Commands) -> Result<()> {
     match command {
         cli::Commands::Generate { commit_msg_file } => generate(commit_msg_file).await,
         cli::Commands::Config => {
             git_commit_helper::tui::run_tui()?;
+            Ok(())
+        }
+        cli::Commands::Init => init_project(),
+        cli::Commands::Exclude => exclude_project(),
+        cli::Commands::Status => {
+            status();
             Ok(())
         }
         cli::Commands::Install => install(),
@@ -42,36 +47,37 @@ async fn run(command: cli::Commands) -> Result<()> {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Generate
+// ---------------------------------------------------------------------------
+
 /// Generates a commit message from staged changes using AI.
 ///
-/// This is the core workflow:
-/// 1. Load config (which provider, which model, which style)
-/// 2. Gather the staged diff + context
-/// 3. Build the prompt
-/// 4. Send to AI provider
-/// 5. Output the result (to stdout or to a file for git hooks)
+/// Only works in projects that have been enabled with `git-commit-helper init`.
+/// Silently exits in non-initialized projects (so the hook doesn't interfere).
 async fn generate(commit_msg_file: Option<String>) -> Result<()> {
-    // Step 0: Check if this project is excluded
-    if should_skip_project()? {
-        return Ok(());
-    }
-
     // Step 1: Load config
     let config = git_commit_helper::config::storage::load_config()?;
 
-    // Step 1.5: Check config-based exclusions
-    if is_path_excluded(&config) {
+    // Step 2: Check if this project is enabled
+    if !is_project_enabled(&config) {
+        // In hook mode, silently exit so git commit works normally
+        // In standalone mode, tell the user how to enable
+        if commit_msg_file.is_none() {
+            eprintln!("  This project isn't set up for AI commits.");
+            eprintln!("  Run `git-commit-helper init` to enable it.");
+        }
         return Ok(());
     }
 
-    // Step 2: Gather diff context
+    // Step 3: Gather diff context
     let context = git_commit_helper::git::diff::gather_diff_context(MAX_DIFF_CHARS)?;
 
-    // Step 3: Build prompt
+    // Step 4: Build prompt
     let prompt =
         git_commit_helper::ai::prompt::build_prompt(&context, &config.general.commit_style);
 
-    // Step 4: Call AI provider
+    // Step 5: Call AI provider
     let provider = git_commit_helper::ai::create_provider(&config)?;
     eprintln!(
         "  Asking {} to write your commit message...",
@@ -79,11 +85,10 @@ async fn generate(commit_msg_file: Option<String>) -> Result<()> {
     );
     let message = provider.generate(&prompt).await?;
 
-    // Step 5: Output
+    // Step 6: Output
     match commit_msg_file {
         Some(path) => {
             // Hook mode: write to the commit message file
-            // Prepend AI message, keep any existing content (like comments) after
             let existing = fs::read_to_string(&path).unwrap_or_default();
             let combined = format!("{message}\n{existing}");
             fs::write(&path, combined)
@@ -98,76 +103,144 @@ async fn generate(commit_msg_file: Option<String>) -> Result<()> {
     Ok(())
 }
 
-/// Installs the git hook and alias globally (all repos on this machine).
-fn install() -> Result<()> {
-    git_commit_helper::git::hooks::install_hook()?;
-    git_commit_helper::git::hooks::install_alias()?;
-    println!();
-    println!("  All set! AI commit messages are now active for ALL your repos.");
-    println!();
-    println!("  Try it in any repo:");
-    println!("    git add .");
-    println!("    git commit          # AI writes the message, you review it");
-    println!("    git ai-commit       # same thing, explicit command");
-    println!();
-    println!("  To configure: git-commit-helper config");
-    println!("  To remove:    git-commit-helper uninstall");
-    Ok(())
-}
-
-/// Checks if this repo has a `.no-ai-commit` marker file.
+/// Checks if the current directory is inside an enabled project.
 ///
-/// Drop a `.no-ai-commit` file in any repo root to skip AI generation.
-/// The file can be empty — its existence is all that matters.
-fn should_skip_project() -> Result<bool> {
-    let cwd = std::env::current_dir().context("Could not determine current directory")?;
-
-    // Walk up from cwd to find the repo root (where .git is)
-    let mut dir = cwd.as_path();
-    loop {
-        if dir.join(".no-ai-commit").exists() {
-            eprintln!("  Skipping AI — .no-ai-commit found in {}", dir.display());
-            return Ok(true);
-        }
-        // Stop at .git (repo root)
-        if dir.join(".git").exists() {
-            break;
-        }
-        match dir.parent() {
-            Some(parent) => dir = parent,
-            None => break,
-        }
-    }
-
-    Ok(false)
-}
-
-/// Checks if the current directory matches any `exclude_paths` in config.
-///
-/// Supports `~/` shorthand for the home directory.
-fn is_path_excluded(config: &git_commit_helper::config::model::AppConfig) -> bool {
+/// Expands `~/` in project paths to the home directory.
+fn is_project_enabled(config: &git_commit_helper::config::model::AppConfig) -> bool {
     let Ok(cwd) = std::env::current_dir() else {
         return false;
     };
     let cwd_str = cwd.to_string_lossy();
-
     let home = dirs::home_dir().unwrap_or_default();
 
-    for exclude in &config.general.exclude_paths {
-        // Expand ~/
-        let expanded = if let Some(rest) = exclude.strip_prefix("~/") {
-            home.join(rest).to_string_lossy().to_string()
-        } else {
-            exclude.clone()
-        };
-
+    for project in &config.general.projects {
+        let expanded = expand_home(project, &home);
         if cwd_str.starts_with(&expanded) {
-            eprintln!("  Skipping AI — project excluded in config: {exclude}");
             return true;
         }
     }
 
     false
+}
+
+// ---------------------------------------------------------------------------
+// Init / Exclude / Status
+// ---------------------------------------------------------------------------
+
+/// Enables AI commits for the current project.
+///
+/// Adds the current directory (canonicalized) to the projects list.
+fn init_project() -> Result<()> {
+    let cwd = std::env::current_dir().context("Could not determine current directory")?;
+    let cwd_str = shorten_home(&cwd);
+
+    let mut config = git_commit_helper::config::storage::load_config().unwrap_or_default();
+
+    // Check if already enabled
+    let home = dirs::home_dir().unwrap_or_default();
+    let already = config
+        .general
+        .projects
+        .iter()
+        .any(|p| expand_home(p, &home) == expand_home(&cwd_str, &home));
+
+    if already {
+        println!("  Already enabled for: {cwd_str}");
+        return Ok(());
+    }
+
+    config.general.projects.push(cwd_str.clone());
+    git_commit_helper::config::storage::save_config(&config)?;
+
+    println!();
+    println!("  AI commits enabled for: {cwd_str}");
+    println!();
+    println!("  Now just commit normally:");
+    println!("    git add .");
+    println!("    git commit");
+    println!();
+    println!("  To disable: git-commit-helper exclude");
+    Ok(())
+}
+
+/// Disables AI commits for the current project.
+///
+/// Removes the current directory from the projects list.
+fn exclude_project() -> Result<()> {
+    let cwd = std::env::current_dir().context("Could not determine current directory")?;
+    let cwd_str = shorten_home(&cwd);
+
+    let mut config = git_commit_helper::config::storage::load_config()?;
+
+    let home = dirs::home_dir().unwrap_or_default();
+    let expanded_cwd = expand_home(&cwd_str, &home);
+    let before = config.general.projects.len();
+
+    config
+        .general
+        .projects
+        .retain(|p| expand_home(p, &home) != expanded_cwd);
+
+    if config.general.projects.len() == before {
+        println!("  This project wasn't enabled. Nothing to remove.");
+        return Ok(());
+    }
+
+    git_commit_helper::config::storage::save_config(&config)?;
+
+    println!();
+    println!("  AI commits disabled for: {cwd_str}");
+    println!("  Normal git commit behavior restored.");
+    Ok(())
+}
+
+/// Shows which projects have AI commits enabled.
+fn status() {
+    let config = git_commit_helper::config::storage::load_config().unwrap_or_default();
+
+    println!();
+    if config.general.projects.is_empty() {
+        println!("  No projects enabled yet.");
+        println!();
+        println!("  To enable a project, cd into it and run:");
+        println!("    git-commit-helper init");
+    } else {
+        println!("  AI commits enabled for:");
+        println!();
+        for project in &config.general.projects {
+            println!("    {project}");
+        }
+        println!();
+        println!(
+            "  Provider: {}  |  Style: {}",
+            config.general.provider, config.general.commit_style
+        );
+    }
+    println!();
+}
+
+// ---------------------------------------------------------------------------
+// Install / Uninstall / Nuke
+// ---------------------------------------------------------------------------
+
+/// Installs the git hook and alias globally.
+///
+/// The hook fires on every `git commit`, but only generates AI messages
+/// in projects that have been enabled with `git-commit-helper init`.
+fn install() -> Result<()> {
+    git_commit_helper::git::hooks::install_hook()?;
+    git_commit_helper::git::hooks::install_alias()?;
+    println!();
+    println!("  Global hook installed. It only activates in projects you've enabled.");
+    println!();
+    println!("  Next steps:");
+    println!("    cd your-project");
+    println!("    git-commit-helper init   # enable AI commits for that project");
+    println!("    git add . && git commit  # AI writes the message");
+    println!();
+    println!("  To see enabled projects: git-commit-helper status");
+    println!("  To remove:               git-commit-helper uninstall");
+    Ok(())
 }
 
 /// Removes the global git hook and alias.
@@ -205,9 +278,7 @@ fn nuke() -> Result<()> {
     let home = dirs::home_dir().context("Could not determine home directory")?;
     let config_dir = home.join(".git-commit-helper");
     if config_dir.exists() {
-        // Warn about any unexpected files (things we didn't create)
         warn_about_unexpected_files(&config_dir);
-
         fs::remove_dir_all(&config_dir)
             .with_context(|| format!("Failed to remove {}", config_dir.display()))?;
         println!("  Removed config directory: {}", config_dir.display());
@@ -216,16 +287,12 @@ fn nuke() -> Result<()> {
     }
 
     // 3. Remove the binary — ONLY from the cargo install location
-    //    We never delete from system paths (/usr/, /opt/, etc.) because
-    //    that could break package manager state (Homebrew, apt, etc.).
     let cargo_bin = home.join(".cargo").join("bin").join("git-commit-helper");
     if cargo_bin.exists() {
-        // On Unix, a running binary can delete itself safely
         fs::remove_file(&cargo_bin)
             .with_context(|| format!("Failed to remove {}", cargo_bin.display()))?;
         println!("  Removed binary: {}", cargo_bin.display());
     } else if let Ok(exe) = std::env::current_exe() {
-        // Binary isn't at the cargo location — it was installed differently
         println!(
             "  Binary is at {} (not installed via cargo).",
             exe.display()
@@ -243,11 +310,34 @@ fn nuke() -> Result<()> {
     Ok(())
 }
 
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/// Expands `~/` to the home directory in a path string.
+fn expand_home(path: &str, home: &Path) -> String {
+    if let Some(rest) = path.strip_prefix("~/") {
+        home.join(rest).to_string_lossy().to_string()
+    } else {
+        path.to_string()
+    }
+}
+
+/// Replaces the home directory prefix with `~/` for display.
+fn shorten_home(path: &Path) -> String {
+    let home = dirs::home_dir().unwrap_or_default();
+    let path_str = path.to_string_lossy();
+    let home_str = home.to_string_lossy();
+
+    if path_str.starts_with(home_str.as_ref()) {
+        format!("~{}", &path_str[home_str.len()..])
+    } else {
+        path_str.to_string()
+    }
+}
+
 /// Lists any files in the config directory that we didn't create.
-///
-/// Our expected files: `config.toml`, `hooks/`, `hooks/prepare-commit-msg`.
-/// Anything else gets a warning so the user knows it's about to be deleted.
-fn warn_about_unexpected_files(config_dir: &std::path::Path) {
+fn warn_about_unexpected_files(config_dir: &Path) {
     let expected = ["config.toml", "hooks", "hooks/prepare-commit-msg"];
 
     let Ok(entries) = walkdir_simple(config_dir) else {
@@ -271,7 +361,7 @@ fn warn_about_unexpected_files(config_dir: &std::path::Path) {
 }
 
 /// Simple recursive directory listing (no external dependency).
-fn walkdir_simple(dir: &std::path::Path) -> Result<Vec<std::path::PathBuf>> {
+fn walkdir_simple(dir: &Path) -> Result<Vec<std::path::PathBuf>> {
     let mut results = Vec::new();
     if !dir.is_dir() {
         return Ok(results);
